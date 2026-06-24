@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI判定画像ジェネレーター</title>
+<!-- インラインfavicon（外部リクエストを発生させない / file://でも動作） -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%2322c55e'/%3E%3Crect x='7.5' y='8.5' width='9' height='7' rx='1' fill='none' stroke='%2306210f' stroke-width='2'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #0a0e0f;
+    --bg-2: #0d1117;
+    --card: #161b22;
+    --card-2: #1c2128;
+    --border: #2a313c;
+    --border-strong: #3a4250;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #22c55e;
+    --accent-dim: #16a34a;
+    --accent-soft: rgba(34, 197, 94, 0.12);
+    --danger: #f85149;
+    --danger-soft: rgba(248, 81, 73, 0.12);
+    --radius: 10px;
+    --radius-sm: 7px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial,
+      "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* ---------- Header ---------- */
+  header.app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 22px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand .logo {
+    width: 34px; height: 34px;
+    border-radius: 9px;
+    background: var(--accent);
+    display: grid; place-items: center;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.06) inset;
+  }
+  .brand .logo svg { width: 20px; height: 20px; display: block; }
+  .brand .name { font-weight: 650; font-size: 15px; letter-spacing: .2px; }
+  .status-ready {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12.5px; color: var(--muted);
+    padding: 5px 11px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+  }
+  .status-ready .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
+  }
+
+  /* ---------- Layout ---------- */
+  main { max-width: 1180px; margin: 0 auto; padding: 26px 22px 64px; }
+  .page-title { font-size: 22px; font-weight: 700; margin: 4px 0 6px; }
+  .page-desc { color: var(--muted); margin: 0 0 22px; max-width: 760px; }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+  }
+  .card h2 {
+    font-size: 13px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); margin: 0 0 14px; font-weight: 650;
+  }
+
+  /* ---------- Form ---------- */
+  .field { margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+  select {
+    width: 100%;
+    background: var(--bg-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    padding: 9px 11px;
+    font-size: 14px;
+    outline: none;
+  }
+  select:focus { border-color: var(--accent); }
+  select:focus-visible {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  }
+
+  .seg { display: flex; gap: 8px; }
+  .seg label {
+    flex: 1; margin: 0;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    background: var(--bg-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    padding: 9px;
+    cursor: pointer;
+    color: var(--text);
+    font-size: 13.5px;
+  }
+  .seg label.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  /* キーボード操作時のみ、選択中セグメントに明確なフォーカスリング */
+  .seg label:has(input:focus-visible) {
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  }
+
+  .range-row { display: flex; align-items: center; gap: 10px; }
+  input[type="range"] { flex: 1; accent-color: var(--accent); }
+  input[type="range"]:focus { outline: none; }
+  input[type="range"]:focus-visible {
+    outline: none;
+    border-radius: 6px;
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  }
+  .range-val {
+    min-width: 52px; text-align: right;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px; color: var(--text);
+  }
+
+  /* ---------- Uploaders ---------- */
+  .uploads { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .dropzone {
+    border: 1.5px dashed var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--card-2);
+    padding: 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    min-height: 150px;
+    display: flex; flex-direction: column; justify-content: center; gap: 8px;
+  }
+  .dropzone:hover { border-color: var(--accent-dim); }
+  .dropzone:focus { outline: none; }
+  .dropzone:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  }
+  .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+  .dropzone .dz-icon { color: var(--muted); }
+  .dropzone .dz-title { font-weight: 600; font-size: 13.5px; }
+  .dropzone .dz-hint { font-size: 11.5px; color: var(--muted); }
+
+  .preview-box { display: none; }
+  .preview-box.show { display: block; }
+  .preview-box img {
+    width: 100%; max-height: 200px; object-fit: contain;
+    background: #000; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    display: block;
+  }
+  .file-meta {
+    margin-top: 8px; font-size: 11.5px; color: var(--muted);
+    display: flex; flex-direction: column; gap: 2px; word-break: break-all;
+  }
+  .file-meta .fname { color: var(--text); font-weight: 600; }
+  .btn-clear {
+    margin-top: 8px; width: 100%;
+    background: transparent; border: 1px solid var(--border-strong);
+    color: var(--muted); border-radius: var(--radius-sm);
+    padding: 6px; cursor: pointer; font-size: 12px;
+  }
+  .btn-clear:hover { border-color: var(--danger); color: var(--danger); }
+  .btn-clear:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  }
+
+  /* ---------- Details ---------- */
+  details.adv {
+    margin-top: 18px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  details.adv > summary {
+    cursor: pointer; list-style: none;
+    padding: 14px 18px; font-weight: 600; font-size: 13.5px;
+    display: flex; align-items: center; gap: 8px; user-select: none;
+  }
+  details.adv > summary:focus { outline: none; }
+  details.adv > summary:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  details.adv > summary::-webkit-details-marker { display: none; }
+  details.adv > summary .chev { transition: transform .15s; color: var(--muted); }
+  details.adv[open] > summary .chev { transform: rotate(90deg); }
+  .adv-body {
+    padding: 4px 18px 18px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px 22px;
+  }
+  .adv-body .field-span { grid-column: 1 / -1; }
+  .field-hint { font-size: 11.5px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+  .check-row {
+    display: flex; align-items: center; gap: 9px; margin: 0;
+    color: var(--text); font-size: 13.5px; cursor: pointer;
+  }
+  .check-row input[type="checkbox"] {
+    width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer;
+  }
+  .check-row input[type="checkbox"]:focus-visible {
+    outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); border-radius: 4px;
+  }
+
+  /* ---------- Buttons ---------- */
+  .actions { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+  .btn {
+    border-radius: var(--radius-sm); padding: 11px 20px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    border: 1px solid transparent; outline: none;
+  }
+  .btn:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+  .btn-primary { background: var(--accent); color: #06210f; border-color: var(--accent); }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-dim); }
+  .btn-secondary { background: transparent; color: var(--text); border-color: var(--border-strong); }
+  .btn-secondary:hover:not(:disabled) { border-color: var(--muted); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* ---------- Message ---------- */
+  .message {
+    margin-top: 16px; padding: 12px 14px; border-radius: var(--radius-sm);
+    font-size: 13px; display: none; border: 1px solid transparent;
+  }
+  .message.show { display: block; }
+  .message.error { background: var(--danger-soft); border-color: var(--danger); color: #ffb4ae; }
+  .message.success { background: var(--accent-soft); border-color: var(--accent-dim); color: #9ff0bd; }
+  .message.info { background: var(--card-2); border-color: var(--border-strong); color: var(--muted); }
+
+  /* ---------- Results ---------- */
+  .results-section { margin-top: 26px; display: none; }
+  .results-section.show { display: block; }
+  .results {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+  }
+  figure.result-fig { margin: 0; }
+  figure.result-fig figcaption {
+    font-size: 12px; color: var(--muted); margin-bottom: 7px; font-weight: 600;
+  }
+  figure.result-fig img, figure.result-fig canvas {
+    width: 100%; max-height: 360px; object-fit: contain;
+    background: #000; border: 1px solid var(--border); border-radius: var(--radius-sm);
+    display: block;
+  }
+  .dl-actions { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+
+  footer.app-footer {
+    text-align: center; color: var(--muted); font-size: 11.5px;
+    padding: 20px; border-top: 1px solid var(--border); margin-top: 30px;
+  }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 860px) {
+    .grid-2 { grid-template-columns: 1fr; }
+    .uploads { grid-template-columns: 1fr; }
+    .adv-body { grid-template-columns: 1fr; }
+    .results { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#06210f" stroke-width="2.2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 8V5a2 2 0 0 1 2-2h3"/>
+        <path d="M21 8V5a2 2 0 0 0-2-2h-3"/>
+        <path d="M3 16v3a2 2 0 0 0 2 2h3"/>
+        <path d="M21 16v3a2 2 0 0 1-2 2h-3"/>
+        <rect x="7.5" y="8.5" width="9" height="7" rx="1"/>
+      </svg>
+    </span>
+    <span class="name">AI Judgment Image</span>
+  </div>
+  <div class="status-ready"><span class="dot"></span><span>System Ready</span></div>
+</header>
+
+<main>
+  <h1 class="page-title">AI判定画像ジェネレーター</h1>
+  <p class="page-desc">元画像と赤いBBox付き画像をアップロードすると、簡易レポートに貼り付けられるAI判定画像を生成します。すべての処理はブラウザ内で完結し、画像が外部へ送信されることはありません。</p>
+
+  <div class="grid-2">
+    <!-- 入力フォーム -->
+    <section class="card">
+      <h2>入力</h2>
+      <div class="field">
+        <label>出力形式</label>
+        <div class="seg" id="formatSeg">
+          <label class="active"><input type="radio" name="format" value="png" checked />PNG</label>
+          <label><input type="radio" name="format" value="jpeg" />JPEG</label>
+        </div>
+      </div>
+      <div class="field" id="qualityField" style="display:none;">
+        <label for="jpegQuality">JPEG品質</label>
+        <div class="range-row">
+          <input type="range" id="jpegQuality" min="0.5" max="1" step="0.01" value="0.92" />
+          <span class="range-val" id="jpegQualityVal">0.92</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- アップロード -->
+    <section class="card">
+      <h2>アップロード</h2>
+      <div class="uploads">
+        <!-- 元画像 -->
+        <div>
+          <div class="dropzone" id="dz-src" tabindex="0" role="button" aria-label="元画像をアップロード">
+            <div class="dz-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto;display:block;">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <div class="dz-title">元画像</div>
+            <div class="dz-hint">クリック / ドラッグ＆ドロップ<br>JPG・PNG / 最大10MB</div>
+          </div>
+          <input type="file" id="file-src" accept="image/jpeg,image/png" aria-label="元画像ファイルを選択" tabindex="-1" hidden />
+          <div class="preview-box" id="preview-src">
+            <img id="img-src" alt="元画像プレビュー" />
+            <div class="file-meta">
+              <span class="fname" id="name-src"></span>
+              <span id="dim-src"></span>
+              <span id="size-src"></span>
+            </div>
+            <button type="button" class="btn-clear" id="clear-src">選択を解除</button>
+          </div>
+        </div>
+        <!-- BBox画像 -->
+        <div>
+          <div class="dropzone" id="dz-bbox" tabindex="0" role="button" aria-label="BBox付き画像をアップロード">
+            <div class="dz-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin:0 auto;display:block;">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                <rect x="7" y="7" width="7" height="6" rx="1" stroke="#f85149"/>
+              </svg>
+            </div>
+            <div class="dz-title">BBox付き画像</div>
+            <div class="dz-hint">クリック / ドラッグ＆ドロップ<br>JPG・PNG / 最大10MB</div>
+          </div>
+          <input type="file" id="file-bbox" accept="image/jpeg,image/png" aria-label="BBox付き画像ファイルを選択" tabindex="-1" hidden />
+          <div class="preview-box" id="preview-bbox">
+            <img id="img-bbox" alt="BBox付き画像プレビュー" />
+            <div class="file-meta">
+              <span class="fname" id="name-bbox"></span>
+              <span id="dim-bbox"></span>
+              <span id="size-bbox"></span>
+            </div>
+            <button type="button" class="btn-clear" id="clear-bbox">選択を解除</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 詳細設定 -->
+  <details class="adv">
+    <summary>
+      <span class="chev" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>
+      </span>
+      詳細設定
+    </summary>
+    <div class="adv-body">
+      <div class="field field-span">
+        <label class="check-row" for="useDiff">
+          <input type="checkbox" id="useDiff" checked />
+          <span>元画像との差分で自然な赤色を除外</span>
+        </label>
+        <div class="field-hint">元画像にもともと写っている赤（製品・背景・表示灯・ラベル・赤い文字など）を除外し、BBox画像で新たに追加された赤枠だけを抽出します。オフにすると、BBox画像内の赤をすべて抽出します。</div>
+      </div>
+      <div class="field field-span">
+        <label for="diffThreshold">差分しきい値（色差）</label>
+        <div class="range-row"><input type="range" id="diffThreshold" min="0" max="150" step="1" value="60" /><span class="range-val" id="diffThresholdVal">60</span></div>
+        <div class="field-hint">この値以上の色差がある画素だけを「新規追加された赤」とみなします。小さいほど多く抽出、大きいほどJPEG圧縮差などに強くなります。</div>
+      </div>
+      <div class="field">
+        <label for="sensitivity">赤色感度</label>
+        <div class="range-row"><input type="range" id="sensitivity" min="0" max="100" step="1" value="50" /><span class="range-val" id="sensitivityVal">50</span></div>
+      </div>
+      <div class="field">
+        <label for="minSat">最小彩度</label>
+        <div class="range-row"><input type="range" id="minSat" min="0" max="100" step="1" value="35" /><span class="range-val" id="minSatVal">35%</span></div>
+      </div>
+      <div class="field">
+        <label for="minVal">最小明度</label>
+        <div class="range-row"><input type="range" id="minVal" min="0" max="100" step="1" value="25" /><span class="range-val" id="minValVal">25%</span></div>
+      </div>
+      <div class="field">
+        <label for="denoise">ノイズ除去</label>
+        <div class="range-row"><input type="range" id="denoise" min="0" max="3" step="1" value="0" /><span class="range-val" id="denoiseVal">0</span></div>
+      </div>
+      <div class="field">
+        <label for="dilate">マスク膨張</label>
+        <div class="range-row"><input type="range" id="dilate" min="0" max="5" step="1" value="1" /><span class="range-val" id="dilateVal">1</span></div>
+      </div>
+      <div class="field">
+        <label for="opacity">不透明度</label>
+        <div class="range-row"><input type="range" id="opacity" min="0" max="100" step="1" value="60" /><span class="range-val" id="opacityVal">60%</span></div>
+      </div>
+      <div class="field">
+        <label for="offsetX">X方向補正</label>
+        <div class="range-row"><input type="range" id="offsetX" min="-100" max="100" step="1" value="0" /><span class="range-val" id="offsetXVal">0px</span></div>
+      </div>
+      <div class="field">
+        <label for="offsetY">Y方向補正</label>
+        <div class="range-row"><input type="range" id="offsetY" min="-100" max="100" step="1" value="0" /><span class="range-val" id="offsetYVal">0px</span></div>
+      </div>
+      <div class="field">
+        <label for="scale">マスク拡大率</label>
+        <div class="range-row"><input type="range" id="scale" min="0.5" max="2" step="0.01" value="1" /><span class="range-val" id="scaleVal">1.00x</span></div>
+      </div>
+    </div>
+  </details>
+
+  <div class="actions">
+    <button type="button" class="btn btn-primary" id="generateBtn">AI判定画像を生成</button>
+    <button type="button" class="btn btn-secondary" id="resetBtn">入力をリセット</button>
+  </div>
+
+  <div class="message" id="message" role="status" aria-live="polite"></div>
+
+  <!-- 結果 -->
+  <section class="results-section" id="resultsSection">
+    <div class="results">
+      <figure class="result-fig">
+        <figcaption>元画像</figcaption>
+        <img id="res-src" alt="元画像" />
+      </figure>
+      <figure class="result-fig">
+        <figcaption>BBox付き画像</figcaption>
+        <img id="res-bbox" alt="BBox付き画像" />
+      </figure>
+      <figure class="result-fig">
+        <figcaption>AI判定画像</figcaption>
+        <canvas id="resultCanvas"></canvas>
+      </figure>
+    </div>
+    <div class="dl-actions">
+      <button type="button" class="btn btn-primary" id="dlResult">AI判定画像をダウンロード</button>
+      <!-- 開発確認用。公開版では非表示（?dev=1 のときのみ表示） -->
+      <button type="button" class="btn btn-secondary" id="dlMask" hidden>赤色マスクをダウンロード</button>
+      <button type="button" class="btn btn-secondary" id="dlJson" hidden>処理情報JSONをダウンロード</button>
+    </div>
+  </section>
+</main>
+
+<footer class="app-footer">
+  AI Judgment Image — 静的HTMLツール / 画像はブラウザ内でのみ処理されます
+</footer>
+
+<script>
+"use strict";
+
+/* =========================================================================
+ * 画像処理コア（純粋関数 / DOM非依存・副作用なし）
+ * window.imgproc に束ね、コンソール / セルフテストから検証可能にする。
+ * ========================================================================= */
+const imgproc = (function () {
+
+  const RED = { r: 220, g: 38, b: 38 }; // #DC2626
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  // RGB(0-255) -> HSV (h:0-360, s:0-1, v:0-1)
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = 60 * (((g - b) / d) % 6);
+      else if (max === g) h = 60 * ((b - r) / d + 2);
+      else h = 60 * ((r - g) / d + 4);
+    }
+    if (h < 0) h += 360;
+    const s = max === 0 ? 0 : d / max;
+    const v = max;
+    return { h: h, s: s, v: v };
+  }
+
+  // 感度(0-100) -> 色相許容幅(度)
+  function sensitivityToHueTol(sensitivity) {
+    return lerp(8, 40, clamp(sensitivity, 0, 100) / 100);
+  }
+
+  // UI設定 -> isRed/buildRedMask 用の完全なオプションを生成（判定条件の単一の出所）。
+  // settings: { sensitivity(0-100), minSat(0-1), minVal(0-1) }
+  // 返り値: { hueTol, minSat, minVal, maxVal, minRed, redGreenDiff, redBlueDiff }
+  function maskOptsFromSettings(settings) {
+    const sens = clamp(settings.sensitivity, 0, 100);
+    // 感度が高いほど赤優位の要求を緩める（茶/錆/オレンジ/背景赤を排除しつつ調整可能に）
+    const dom = Math.round(lerp(170, 80, sens / 100));
+    return {
+      hueTol: sensitivityToHueTol(sens),
+      minSat: settings.minSat,
+      minVal: settings.minVal,
+      maxVal: 1,                                   // 明度上限（既定は実質無効、純赤 v=1 を許可）
+      minRed: Math.max(60, Math.round(settings.minVal * 200)), // 最低R値
+      redGreenDiff: dom,                           // R が G より十分大きい
+      redBlueDiff: dom                             // R が B より十分大きい
+    };
+  }
+
+  // 単一画素が「赤注釈色」か。
+  // HSV(色相/彩度/明度) に加え、RGBの赤優位（R-G, R-B）と最低R・明度範囲を併用して
+  // 茶色・錆色・オレンジ・ピンク・背景の赤系物体を除外する。
+  // opts: { hueTol, minSat(0-1), minVal(0-1), maxVal(0-1), minRed(0-255), redGreenDiff, redBlueDiff }
+  function isRed(r, g, b, opts) {
+    const hsv = rgbToHsv(r, g, b);
+    const tol = opts.hueTol;
+    const redHue = hsv.h <= tol || hsv.h >= 360 - tol;
+    if (!redHue) return false;
+    if (hsv.s < opts.minSat) return false;
+    if (hsv.v < opts.minVal) return false;
+    if (opts.maxVal != null && hsv.v > opts.maxVal) return false;
+    if (opts.minRed != null && r < opts.minRed) return false;
+    if (opts.redGreenDiff != null && (r - g) < opts.redGreenDiff) return false;
+    if (opts.redBlueDiff != null && (r - b) < opts.redBlueDiff) return false;
+    return true;
+  }
+
+  // ImageData -> { mask: Uint8Array(w*h, 0/255), redCount }
+  function buildRedMask(imageData, opts) {
+    const data = imageData.data;
+    const w = imageData.width, h = imageData.height;
+    const n = w * h;
+    const mask = new Uint8Array(n);
+    let redCount = 0;
+    for (let i = 0; i < n; i++) {
+      const j = i * 4;
+      if (data[j + 3] > 10 && isRed(data[j], data[j + 1], data[j + 2], opts)) {
+        mask[i] = 255;
+        redCount++;
+      }
+    }
+    return { mask: mask, redCount: redCount };
+  }
+
+  // 2画素間の色差（RGBユークリッド距離 0–441.67）。JPEG圧縮差は小さく、新規追加赤は大きく出る。
+  function colorDiff(r1, g1, b1, r2, g2, b2) {
+    const dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
+    return Math.sqrt(dr * dr + dg * dg + db * db);
+  }
+
+  // 元画像(srcData)とBBox画像(bboxData)を同一座標で比較し、
+  // 「BBox画像で新たに追加された赤」だけのマスクを生成する。
+  //   採用条件 = isRed(bbox画素) かつ colorDiff(元画素, bbox画素) >= diffThreshold
+  // これにより、元画像にもともと写っている赤（製品/背景/表示灯/ラベル/文字など）を除外する。
+  // srcData が null、または opts.useDiff === false の場合は BBox単体の赤抽出にフォールバックする。
+  // 前提：bboxData と srcData は同一サイズ（呼び出し側で元画像サイズへ揃えてから渡す）。
+  // 注意：拡大縮小・X/Y補正の「前」（マスク生成段階）で差分判定する。
+  function buildNewRedMask(bboxData, srcData, opts) {
+    const data = bboxData.data;
+    const w = bboxData.width, h = bboxData.height;
+    const n = w * h;
+    const mask = new Uint8Array(n);
+    const useDiff = opts.useDiff !== false && srcData != null &&
+      srcData.width === w && srcData.height === h;
+    const thr = opts.diffThreshold != null ? opts.diffThreshold : 60;
+    const sdata = useDiff ? srcData.data : null;
+    let redCount = 0;
+    for (let i = 0; i < n; i++) {
+      const j = i * 4;
+      if (data[j + 3] <= 10) continue;
+      if (!isRed(data[j], data[j + 1], data[j + 2], opts)) continue;
+      if (useDiff) {
+        const d = colorDiff(sdata[j], sdata[j + 1], sdata[j + 2], data[j], data[j + 1], data[j + 2]);
+        if (d < thr) continue; // 元画像とほぼ同色の赤 = 元画像由来 → 除外
+      }
+      mask[i] = 255;
+      redCount++;
+    }
+    return { mask: mask, redCount: redCount, usedDiff: useDiff };
+  }
+
+  // ノイズ除去（線保存型 / 単一パス）。
+  // level を「除去に必要な赤近傍数のしきい値」とし、8近傍の赤画素数が level 未満の画素のみ除去する。
+  //   level 0 : 何もしない
+  //   level 1 : 近傍0（完全に孤立した点）だけ除去 — あらゆる線を保持
+  //   level 2 : 近傍<2 を除去 — 閉じた1px枠（各画素の近傍2）は完全に残る／開いた線は端だけ削れる
+  //   level 3 : 近傍<3 を除去 — より強力（直線状の1px本体も削れる。ユーザーが明示選択した場合のみ）
+  // 反復収縮ではないため、細線（1px/2px/アンチエイリアス枠）を既定では壊さない。
+  function denoise(mask, w, h, level) {
+    if (!level || level <= 0) return mask.slice();
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        if (mask[idx] !== 255) { out[idx] = 0; continue; }
+        let cnt = 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = x + dx, ny = y + dy;
+            if (nx >= 0 && nx < w && ny >= 0 && ny < h && mask[ny * w + nx] === 255) cnt++;
+          }
+        }
+        out[idx] = cnt >= level ? 255 : 0;
+      }
+    }
+    return out;
+  }
+
+  // マスクの有効画素数（255の数）を数える
+  function countMask(mask) {
+    let c = 0;
+    for (let i = 0; i < mask.length; i++) if (mask[i] === 255) c++;
+    return c;
+  }
+
+  // 2つのImageData間で1画素でも差があるRGBA画素の数を数える（変更画素検証用）
+  function countDiff(aData, bData) {
+    const a = aData.data, b = bData.data;
+    const n = Math.min(a.length, b.length) / 4;
+    let c = 0;
+    for (let i = 0; i < n; i++) {
+      const j = i * 4;
+      if (a[j] !== b[j] || a[j + 1] !== b[j + 1] || a[j + 2] !== b[j + 2] || a[j + 3] !== b[j + 3]) c++;
+    }
+    return c;
+  }
+
+  // 先頭バイト列から画像種別を判定（magic number）。png/jpeg 以外は null。
+  function detectImageSignature(bytes) {
+    if (!bytes || bytes.length < 4) return null;
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
+    return null;
+  }
+
+  // アップロードファイルの可否を判定（純粋関数）。許容なら null、不可ならエラーメッセージ文字列。
+  // meta: { name, type, size, maxBytes, signature }（signature は magic number 判定結果 'png'|'jpeg'|null）
+  function classifyUpload(meta) {
+    const ALLOWED_MIME = ["image/jpeg", "image/png"];
+    const ALLOWED_EXT = ["jpg", "jpeg", "png"];
+    const name = meta.name || "";
+    const dot = name.lastIndexOf(".");
+    const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+    const mime = (meta.type || "").toLowerCase();
+    const sig = meta.signature || null;
+
+    if (mime === "image/svg+xml" || ext === "svg") {
+      return "SVG形式は使用できません。JPG / JPEG / PNG を選択してください。";
+    }
+    if (mime === "") {
+      // MIME空：拡張子で一次判定 → magic number で実体確認（デコードは呼び出し側で最終確認）
+      if (ALLOWED_EXT.indexOf(ext) === -1) {
+        return "対応形式は JPG / JPEG / PNG のみです。";
+      }
+      if (sig !== "png" && sig !== "jpeg") {
+        return "画像として認識できませんでした。ファイルが破損しているか、対応形式（JPG / JPEG / PNG）ではありません。";
+      }
+    } else {
+      if (ALLOWED_MIME.indexOf(mime) === -1 || ALLOWED_EXT.indexOf(ext) === -1) {
+        return "対応形式は JPG / JPEG / PNG のみです。";
+      }
+    }
+    if (meta.maxBytes != null && meta.size > meta.maxBytes) {
+      return "ファイルサイズが上限を超えています。";
+    }
+    return null;
+  }
+
+  // 膨張：3x3 のいずれかが255なら255を iter 回
+  function dilate(mask, w, h, iter) {
+    let cur = mask;
+    for (let k = 0; k < iter; k++) {
+      const next = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          let on = false;
+          for (let dy = -1; dy <= 1 && !on; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = x + dx, ny = y + dy;
+              if (nx >= 0 && nx < w && ny >= 0 && ny < h && cur[ny * w + nx] === 255) { on = true; break; }
+            }
+          }
+          next[y * w + x] = on ? 255 : 0;
+        }
+      }
+      cur = next;
+    }
+    return cur;
+  }
+
+  // マスクを「画像中心」基準で拡大縮小し、その後に dx,dy 平行移動する（最近傍）。
+  // 基準点はマスクの重心ではなく常に画像中心 (w/2, h/2) — マスク位置に依存しない。
+  // 順変換： dst = center + (src - center) * scale + offset   （拡大縮小 → 平行移動の順）
+  // 逆変換： src = center + (dst - center - offset) / scale
+  // 画像外へ出た画素は安全にクリップ（範囲外は採用しない）。純粋関数のため複数回適用しても累積しない。
+  // opts: { dx, dy, scale }
+  function transformMask(mask, w, h, opts) {
+    const dx = opts.dx || 0, dy = opts.dy || 0, scale = opts.scale || 1;
+    if (dx === 0 && dy === 0 && scale === 1) return mask.slice();
+
+    const cx = w / 2, cy = h / 2;
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const sx = cx + (x - cx - dx) / scale;
+        const sy = cy + (y - cy - dy) / scale;
+        const ix = Math.round(sx), iy = Math.round(sy);
+        if (ix >= 0 && ix < w && iy >= 0 && iy < h && mask[iy * w + ix] === 255) {
+          out[y * w + x] = 255;
+        }
+      }
+    }
+    return out;
+  }
+
+  // 元画像へ赤を不透明度合成し、新しい ImageData を返す（元データは変更しない）
+  // opts: { color:{r,g,b}, opacity:0-1 }
+  function compositeOverlay(srcData, mask, opts) {
+    const color = opts.color || RED;
+    const a = opts.opacity != null ? opts.opacity : 0.6;
+    const w = srcData.width, h = srcData.height;
+    const out = new ImageData(w, h);
+    out.data.set(srcData.data);
+    const d = out.data;
+    const n = w * h;
+    for (let i = 0; i < n; i++) {
+      if (mask[i] === 255) {
+        const j = i * 4;
+        d[j]     = Math.round(d[j]     * (1 - a) + color.r * a);
+        d[j + 1] = Math.round(d[j + 1] * (1 - a) + color.g * a);
+        d[j + 2] = Math.round(d[j + 2] * (1 - a) + color.b * a);
+      }
+    }
+    return out;
+  }
+
+  /* =========================================================================
+   * 純粋関数の自己テスト（ブラウザの ?selftest=1 と Node テストの共通の出所）。
+   * ImageDataCtor: new ImageData(w,h) 互換のコンストラクタ。
+   * 返り値: { pass, fail, failures: string[] }
+   * ========================================================================= */
+  function selfTest(ImageDataCtor) {
+    let pass = 0; const failures = [];
+    function ok(cond, msg) { if (cond) { pass++; } else { failures.push(msg); } }
+    function approx(a, b, eps) { return Math.abs(a - b) <= (eps == null ? 1e-6 : eps); }
+    const ID = ImageDataCtor;
+    const opt = maskOptsFromSettings({ sensitivity: 50, minSat: 0.35, minVal: 0.25 });
+
+    // --- rgbToHsv ---
+    const hsv = rgbToHsv(255, 0, 0);
+    ok(approx(hsv.h, 0) && approx(hsv.s, 1) && approx(hsv.v, 1), "rgbToHsv 純赤");
+    ok(approx(rgbToHsv(0, 0, 0).v, 0), "rgbToHsv 黒 V=0");
+    ok(approx(rgbToHsv(255, 255, 255).s, 0), "rgbToHsv 白 S=0");
+
+    // --- isRed: 抽出すべき色 ---
+    ok(isRed(220, 38, 38, opt) === true, "isRed 純赤(#DC2626)=true");
+    ok(isRed(255, 0, 0, opt) === true, "isRed 鮮赤(#FF0000)=true");
+    ok(isRed(160, 20, 20, opt) === true, "isRed 暗い赤線=true");
+    ok(isRed(224, 82, 82, opt) === true, "isRed アンチエイリアス赤=true");
+    // --- isRed: 抽出してはいけない色 ---
+    ok(isRed(165, 42, 42, opt) === false, "isRed 茶色(165,42,42)=false");
+    ok(isRed(183, 65, 14, opt) === false, "isRed 錆色=false");
+    ok(isRed(255, 192, 203, opt) === false, "isRed ピンク=false");
+    ok(isRed(255, 165, 0, opt) === false, "isRed オレンジ=false");
+    ok(isRed(150, 60, 55, opt) === false, "isRed 背景の赤系物体(レンガ色)=false");
+    ok(isRed(30, 200, 30, opt) === false, "isRed 緑=false");
+    ok(isRed(128, 128, 128, opt) === false, "isRed 灰=false");
+
+    // --- buildRedMask ---
+    function makeID(w, h) {
+      const id = new ID(w, h);
+      for (let i = 0; i < w * h; i++) id.data[i * 4 + 3] = 255; // alpha
+      return id;
+    }
+    function setPx(id, w, x, y, r, g, b) { const j = (y * w + x) * 4; id.data[j] = r; id.data[j + 1] = g; id.data[j + 2] = b; }
+    const idA = makeID(5, 5);
+    setPx(idA, 5, 2, 2, 220, 38, 38);
+    const builtA = buildRedMask(idA, opt);
+    ok(builtA.redCount === 1 && builtA.mask[2 * 5 + 2] === 255, "buildRedMask 赤1点検出");
+    const idB = makeID(5, 5);
+    for (let i = 0; i < 25; i++) { idB.data[i * 4 + 1] = 200; } // 緑
+    ok(buildRedMask(idB, opt).redCount === 0, "buildRedMask 赤なし=0");
+
+    // --- 細線（1px/2px/アンチエイリアス）の保持 ---
+    // 6x6 の外周1px赤枠（閉ループ）
+    function frameID(w, h, thick, r, g, b) {
+      const id = makeID(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (x < thick || y < thick || x >= w - thick || y >= h - thick) setPx(id, w, x, y, r, g, b);
+      }
+      return id;
+    }
+    const f1 = frameID(6, 6, 1, 220, 38, 38);
+    const m1 = buildRedMask(f1, opt);
+    const frame1Expected = 6 * 6 - 4 * 4; // 周囲1px = 20
+    ok(m1.redCount === frame1Expected, "1px赤枠 抽出 (" + m1.redCount + ")");
+    // 既定 denoise=0 では何も消えない
+    ok(countMask(denoise(m1.mask, 6, 6, 0)) === frame1Expected, "1px赤枠 既定denoise=0で全保持");
+    // denoise level1（孤立点のみ除去）でも閉枠は全保持
+    ok(countMask(denoise(m1.mask, 6, 6, 1)) === frame1Expected, "1px赤枠 denoise=1で全保持");
+    // denoise level2 でも閉枠（各画素近傍2）は全保持
+    ok(countMask(denoise(m1.mask, 6, 6, 2)) === frame1Expected, "1px赤枠 denoise=2で全保持");
+    // 2px枠
+    const f2 = frameID(8, 8, 2, 220, 38, 38);
+    const m2f = buildRedMask(f2, opt);
+    const frame2Expected = 8 * 8 - 4 * 4;
+    ok(m2f.redCount === frame2Expected, "2px赤枠 抽出");
+    ok(countMask(denoise(m2f.mask, 8, 8, 1)) === frame2Expected, "2px赤枠 denoise=1で全保持");
+    // アンチエイリアス枠：太い純赤枠 + 1px の AA(224,82,82) リング → 既定で消えない
+    const fa = frameID(8, 8, 2, 220, 38, 38);
+    setPx(fa, 8, 3, 0, 224, 82, 82); // 枠縁のAA画素
+    const mfa = buildRedMask(fa, opt);
+    ok(mfa.mask[0 * 8 + 3] === 255, "アンチエイリアス赤画素を抽出");
+    ok(countMask(denoise(mfa.mask, 8, 8, 0)) === mfa.redCount, "AA枠 既定で全保持");
+
+    // --- denoise（孤立点は除去 / 旧仕様回帰） ---
+    const sp = new Uint8Array(25); sp[2 * 5 + 2] = 255;
+    ok(denoise(sp, 5, 5, 1)[2 * 5 + 2] === 0, "denoise 孤立点除去(level1)");
+
+    // --- dilate ---
+    const dm = new Uint8Array(25); dm[2 * 5 + 2] = 255;
+    ok(countMask(dilate(dm, 5, 5, 1)) === 9, "dilate 1点->9");
+
+    // --- transformMask（画像中心基準） ---
+    const tw = 7, th = 7; // 中心 = (3.5, 3.5)
+    const tm = new Uint8Array(tw * th); tm[3 * tw + 3] = 255; // (3,3)
+    ok(transformMask(tm, tw, th, { dx: 1, dy: 0, scale: 1 })[3 * tw + 4] === 255, "transformMask dx=+1");
+    const big = dilate(tm, tw, th, 1);
+    ok(countMask(transformMask(big, tw, th, { dx: 0, dy: 0, scale: 3 })) > countMask(big), "transformMask scale拡大で面積増");
+    // scale=1, offset=0 → 元マスクと完全一致（テスト10）
+    (function () {
+      const t = transformMask(big, tw, th, { dx: 0, dy: 0, scale: 1 });
+      let same = t.length === big.length; for (let i = 0; i < big.length; i++) if (t[i] !== big[i]) same = false;
+      ok(same, "transformMask scale=1,offset=0 で元マスクと一致");
+    })();
+    // 基準は画像中心であり重心ではない（テスト12）：単一画素を scale=2 すると中心基準で移動する。
+    // 重心基準なら単一画素は自分が重心のため動かない。中心(3.5)基準では (3,3)->forward 中心+(−0.5)*2=2.5→round=3? 検証は別座標で。
+    (function () {
+      // (1,1) の単一画素を scale=2。中心(3.5,3.5)基準 forward: 3.5+(1-3.5)*2 = -1.5 → 画面外。
+      // 代わりに (2,2): forward 3.5+(2-3.5)*2 = 0.5 → round 1。重心基準なら (2,2) のまま。
+      const a = new Uint8Array(tw * th); a[2 * tw + 2] = 255;
+      const ta = transformMask(a, tw, th, { dx: 0, dy: 0, scale: 2 });
+      ok(ta[1 * tw + 1] === 255, "transformMask scale=2 は画像中心基準で移動(重心非依存)");
+      ok(ta[2 * tw + 2] === 0, "transformMask 中心基準: 元位置(2,2)は移動して空く");
+      // 別位置 (5,5) でも基準は同じ中心：forward 3.5+(5-3.5)*2 = 6.5 → round 6（中心から外側へ）
+      const b = new Uint8Array(tw * th); b[5 * tw + 5] = 255;
+      const tb = transformMask(b, tw, th, { dx: 0, dy: 0, scale: 2 });
+      ok(tb[6 * tw + 6] === 255, "transformMask 別位置でも基準は画像中心(外側へ)");
+    })();
+    // scale<1 は中心方向へ縮む（テスト9）：右下3x3ブロック(rows/cols 4-6)→中心側(4,4)へ寄り、遠い角(6,6)は空く
+    (function () {
+      const a = new Uint8Array(tw * th);
+      for (let yy = 4; yy <= 6; yy++) for (let xx = 4; xx <= 6; xx++) a[yy * tw + xx] = 255;
+      const ta = transformMask(a, tw, th, { dx: 0, dy: 0, scale: 0.5 });
+      ok(ta[4 * tw + 4] === 255 && ta[6 * tw + 6] === 0, "transformMask scale=0.5 は中心方向へ縮む");
+    })();
+    // X/Y補正は拡大縮小後に適用：(3,3) scale=2,dx=1 → forward 3.5+(3-3.5)*2 + 1 = 3.5 → round? 逆算で確認
+    (function () {
+      const a = new Uint8Array(tw * th); a[3 * tw + 3] = 255;
+      const ta = transformMask(a, tw, th, { dx: 1, dy: 0, scale: 2 });
+      // forward(3) = 3.5 + (3-3.5)*2 + 1 = 3.5 -1 +1 = 3.5 → round 4 近辺。dst画素のいずれかが255で良い
+      ok(countMask(ta) >= 1, "transformMask scale後にX補正適用");
+    })();
+
+    // --- 拡大後に画像外へ出る → 安全にクリップ（テスト11）/ 後処理後マスク0 ---
+    ok(countMask(transformMask(tm, tw, th, { dx: 1000, dy: 0, scale: 1 })) === 0, "transformMask 画面外はクリップ->0画素");
+
+    // --- buildNewRedMask（元画像との差分で自然な赤を除外） ---
+    (function () {
+      const W2 = 4, H2 = 1;
+      function img(pixels) { const d = new ID(W2, H2); for (let i = 0; i < W2; i++) { const j = i * 4; d.data[j] = pixels[i][0]; d.data[j + 1] = pixels[i][1]; d.data[j + 2] = pixels[i][2]; d.data[j + 3] = 255; } return d; }
+      const RR = [220, 38, 38], DARKRED = [110, 10, 10], GRAY = [128, 128, 128], JPGRED = [216, 41, 35];
+      const dopt = Object.assign({}, opt, { useDiff: true, diffThreshold: 60 });
+      // 元: [赤, 赤, 灰, 暗赤] / BBox: [赤(同), 赤(同), 赤(追加), 明赤(追加)]
+      const src = img([RR, RR, GRAY, DARKRED]);
+      const bbox = img([RR, JPGRED, RR, RR]);
+      const nm = buildNewRedMask(bbox, src, dopt);
+      ok(nm.mask[0] === 0, "差分: 同位置同赤は除外(テスト1)");
+      ok(nm.mask[1] === 0, "差分: JPEG圧縮差のみは過剰抽出しない(テスト5)");
+      ok(nm.mask[2] === 255, "差分: 非赤の上に追加された赤枠は抽出(テスト3)");
+      ok(nm.mask[3] === 255, "差分: 暗赤の上の明赤は色差十分なら抽出(テスト4)");
+      // useDiff=false なら従来どおり全赤採用
+      const nm2 = buildNewRedMask(bbox, src, Object.assign({}, opt, { useDiff: false }));
+      ok(nm2.mask[0] === 255 && nm2.mask[1] === 255, "差分OFF: BBox単体の赤抽出にフォールバック");
+      // 差分後に0画素（元とBBoxが同一） → redCount 0（エラー扱いは呼び出し側）
+      const same = buildNewRedMask(img([RR, RR, GRAY, GRAY]), img([RR, RR, GRAY, GRAY]), dopt);
+      ok(same.redCount === 0, "差分: 元とBBox同一なら新規赤0(テスト6/2)");
+      // colorDiff 基本
+      ok(approx(colorDiff(0, 0, 0, 0, 0, 0), 0), "colorDiff 同色=0");
+      ok(colorDiff(220, 38, 38, 110, 10, 10) >= 60, "colorDiff 明赤vs暗赤>=しきい値");
+      ok(colorDiff(220, 38, 38, 216, 41, 35) < 60, "colorDiff JPEG圧縮差<しきい値");
+    })();
+
+    // --- compositeOverlay / 変更画素 / マスク外不変 ---
+    const sd = new ID(2, 1);
+    sd.data.set([0, 0, 0, 255, 10, 20, 30, 255]);
+    const cm = new Uint8Array(2); cm[0] = 255;
+    const comp = imgprocCompositeRef(sd, cm, 0.5);
+    ok(comp.data[0] === 110, "compositeOverlay mask=255 合成");
+    ok(comp.data[4] === 10 && comp.data[5] === 20 && comp.data[6] === 30, "compositeOverlay mask=0 はマスク外不変");
+    ok(countDiff(sd, comp) === 1, "countDiff 変更画素=1");
+    // 不透明度0 -> 変更画素0（無音の元画像同一を検知できること）
+    const compZero = compositeOverlay(sd, cm, { color: RED, opacity: 0 });
+    ok(countDiff(sd, compZero) === 0, "opacity0 で変更画素0（無音失敗検知用）");
+
+    // --- countMask / countDiff の基本 ---
+    const km = new Uint8Array(4); km[0] = 255; km[3] = 255;
+    ok(countMask(km) === 2, "countMask 基本");
+
+    // --- detectImageSignature ---
+    ok(detectImageSignature(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0])) === "png", "magic PNG");
+    ok(detectImageSignature(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])) === "jpeg", "magic JPEG");
+    ok(detectImageSignature(new Uint8Array([0x3c, 0x73, 0x76, 0x67])) === null, "magic <svg> = null");
+    ok(detectImageSignature(new Uint8Array([0x3c, 0x21, 0x44, 0x4f])) === null, "magic <!DO(HTML) = null");
+
+    // --- classifyUpload ---
+    const MB = 1024 * 1024, MAX = 10 * MB;
+    function cls(name, type, size, sig) { return classifyUpload({ name: name, type: type, size: size, maxBytes: MAX, signature: sig }); }
+    ok(cls("a.png", "image/png", 1000, "png") === null, "受理 通常PNG");
+    ok(cls("a.jpg", "image/jpeg", 1000, "jpeg") === null, "受理 通常JPEG");
+    ok(cls("a.png", "", 1000, "png") === null, "受理 MIME空PNG(拡張子+magic)");
+    ok(cls("a.jpg", "", 1000, "jpeg") === null, "受理 MIME空JPEG");
+    ok(cls("a.svg", "image/svg+xml", 1000, null) !== null, "拒否 SVG(MIME)");
+    ok(cls("a.svg", "", 1000, null) !== null, "拒否 SVG(拡張子)");
+    ok(cls("a.html", "text/html", 1000, null) !== null, "拒否 HTML");
+    ok(cls("a.txt", "text/plain", 1000, null) !== null, "拒否 テキスト");
+    ok(cls("a.png", "", 1000, null) !== null, "拒否 MIME空だがmagic不一致(破損/非画像)");
+    ok(cls("a.png", "image/png", MAX + 1, "png") !== null, "拒否 容量超過");
+
+    return { pass: pass, fail: failures.length, failures: failures };
+  }
+
+  // selfTest 内で compositeOverlay を簡潔に呼ぶための薄いラッパ
+  function imgprocCompositeRef(srcData, mask, opacity) {
+    return compositeOverlay(srcData, mask, { color: RED, opacity: opacity });
+  }
+
+  return {
+    RED: RED,
+    rgbToHsv: rgbToHsv,
+    sensitivityToHueTol: sensitivityToHueTol,
+    maskOptsFromSettings: maskOptsFromSettings,
+    selfTest: selfTest,
+    isRed: isRed,
+    buildRedMask: buildRedMask,
+    colorDiff: colorDiff,
+    buildNewRedMask: buildNewRedMask,
+    denoise: denoise,
+    dilate: dilate,
+    transformMask: transformMask,
+    compositeOverlay: compositeOverlay,
+    countMask: countMask,
+    countDiff: countDiff,
+    detectImageSignature: detectImageSignature,
+    classifyUpload: classifyUpload
+  };
+})();
+window.imgproc = imgproc;
+
+/* =========================================================================
+ * アプリ層（DOM / ファイルI/O / ダウンロード）
+ * ========================================================================= */
+(function () {
+  const MAX_BYTES = 10 * 1024 * 1024; // 10MB
+  const ASPECT_TOL = 0.05; // 5%
+  // 開発確認モード（?dev=1）。公開URLでは false。マスク/JSONダウンロード等の開発用機能を制御。
+  const DEV_MODE = /[?&]dev=1\b/.test(location.search);
+
+  const $ = function (id) { return document.getElementById(id); };
+
+  const state = {
+    src: null,   // { img, width, height, fileName, fileSize, url }
+    bbox: null,
+    result: null // { canvas, maskCanvas, info }
+  };
+  let isProcessing = false;
+
+  /* ---------- ユーティリティ ---------- */
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  }
+
+  function timestamp() {
+    const d = new Date();
+    const p = function (x) { return String(x).padStart(2, "0"); };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "_" +
+           p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+
+  function showMessage(text, type) {
+    const el = $("message");
+    el.textContent = text; // innerHTML不使用（XSS防止）
+    el.className = "message show " + (type || "info");
+  }
+  function clearMessage() {
+    const el = $("message");
+    el.textContent = "";
+    el.className = "message";
+  }
+
+  /* ---------- ファイル検証・読み込み ---------- */
+  // 先頭バイトを読み magic number で画像種別を判定（'png'|'jpeg'|null）。読めなければ null。
+  async function readSignature(file) {
+    try {
+      const buf = await file.slice(0, 12).arrayBuffer();
+      return imgproc.detectImageSignature(new Uint8Array(buf));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ファイル検証。許容なら null、不可ならエラーメッセージ。
+  // MIMEが空でも、拡張子→magic number→（呼び出し側の）デコードの順で正常画像を受理する。
+  async function validateFile(file) {
+    if (!file) return "ファイルが選択されていません。";
+    // 容量はサイズ表示付きで先に判定（ユーザー向けに分かりやすく）
+    if (file.size > MAX_BYTES) {
+      return "ファイルサイズが10MBを超えています（" + formatBytes(file.size) + "）。";
+    }
+    const signature = (file.type || "").trim() === "" ? await readSignature(file) : null;
+    return imgproc.classifyUpload({
+      name: file.name,
+      type: file.type,
+      size: file.size,
+      maxBytes: MAX_BYTES,
+      signature: signature
+    });
+  }
+
+  // file -> { img, width, height, url } / 画像として読めなければ throw
+  async function loadImageFile(file) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      throw new Error("画像として読み込めませんでした。ファイルが破損している可能性があります。");
+    }
+    if (!img.naturalWidth || !img.naturalHeight) {
+      URL.revokeObjectURL(url);
+      throw new Error("画像サイズを取得できませんでした。");
+    }
+    return { img: img, width: img.naturalWidth, height: img.naturalHeight, url: url };
+  }
+
+  /* ---------- アップローダ設定 ---------- */
+  function setupUploader(kind) {
+    const dz = $("dz-" + kind);
+    const input = $("file-" + kind);
+    const previewBox = $("preview-" + kind);
+    const previewImg = $("img-" + kind);
+    const nameEl = $("name-" + kind);
+    const dimEl = $("dim-" + kind);
+    const sizeEl = $("size-" + kind);
+    const clearBtn = $("clear-" + kind);
+
+    function openPicker() { input.value = ""; input.click(); }
+
+    dz.addEventListener("click", openPicker);
+    dz.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPicker(); }
+    });
+
+    dz.addEventListener("dragover", function (e) { e.preventDefault(); dz.classList.add("dragover"); });
+    dz.addEventListener("dragleave", function () { dz.classList.remove("dragover"); });
+    dz.addEventListener("drop", function (e) {
+      e.preventDefault();
+      dz.classList.remove("dragover");
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    input.addEventListener("change", function () {
+      if (input.files && input.files.length) handleFile(input.files[0]);
+    });
+
+    clearBtn.addEventListener("click", function () { clearSlot(); });
+
+    async function handleFile(file) {
+      clearMessage();
+      const err = await validateFile(file);
+      if (err) {
+        clearSlot();
+        showMessage((kind === "src" ? "元画像" : "BBox付き画像") + "：" + err, "error");
+        return;
+      }
+      let loaded;
+      try {
+        loaded = await loadImageFile(file);
+      } catch (e) {
+        clearSlot();
+        showMessage((kind === "src" ? "元画像" : "BBox付き画像") + "：" + e.message, "error");
+        return;
+      }
+
+      // 既存URLを解放してから差し替え
+      revokeSlot();
+      state[kind] = {
+        img: loaded.img,
+        width: loaded.width,
+        height: loaded.height,
+        fileName: file.name,
+        fileSize: file.size,
+        url: loaded.url
+      };
+
+      previewImg.src = loaded.url;
+      nameEl.textContent = file.name;
+      dimEl.textContent = loaded.width + " × " + loaded.height + " px";
+      sizeEl.textContent = formatBytes(file.size);
+      previewBox.classList.add("show");
+      dz.style.display = "none";
+    }
+
+    function revokeSlot() {
+      if (state[kind] && state[kind].url) {
+        URL.revokeObjectURL(state[kind].url);
+      }
+    }
+
+    function clearSlot() {
+      revokeSlot();
+      state[kind] = null;
+      previewImg.removeAttribute("src");
+      nameEl.textContent = "";
+      dimEl.textContent = "";
+      sizeEl.textContent = "";
+      previewBox.classList.remove("show");
+      dz.style.display = "";
+      input.value = "";
+    }
+
+    return { clearSlot: clearSlot };
+  }
+
+  /* ---------- 設定読み取り ---------- */
+  function readSettings() {
+    const sensitivity = parseInt($("sensitivity").value, 10);
+    const minSat = parseInt($("minSat").value, 10) / 100;
+    const minVal = parseInt($("minVal").value, 10) / 100;
+    // 元画像との差分で「自然な赤色」を除外する設定（既定で有効）
+    const useDiff = $("useDiff").checked;
+    const diffThreshold = parseInt($("diffThreshold").value, 10);
+    // 赤色判定の条件（HSV + RGB優位）を単一の出所から生成し、差分設定も束ねる
+    const maskOpts = imgproc.maskOptsFromSettings({
+      sensitivity: sensitivity, minSat: minSat, minVal: minVal
+    });
+    maskOpts.useDiff = useDiff;
+    maskOpts.diffThreshold = diffThreshold;
+    return {
+      sensitivity: sensitivity,
+      minSat: minSat,
+      minVal: minVal,
+      useDiff: useDiff,
+      diffThreshold: diffThreshold,
+      maskOpts: maskOpts,
+      hueTol: maskOpts.hueTol,
+      denoise: parseInt($("denoise").value, 10),
+      dilate: parseInt($("dilate").value, 10),
+      opacity: parseInt($("opacity").value, 10) / 100,
+      dx: parseInt($("offsetX").value, 10),
+      dy: parseInt($("offsetY").value, 10),
+      scale: parseFloat($("scale").value),
+      format: document.querySelector('input[name="format"]:checked').value,
+      jpegQuality: parseFloat($("jpegQuality").value)
+    };
+  }
+
+  /* ---------- 生成フロー ---------- */
+  async function generate() {
+    if (isProcessing) return;
+    clearMessage();
+
+    if (!state.src) { showMessage("元画像をアップロードしてください。", "error"); return; }
+    if (!state.bbox) { showMessage("BBox付き画像をアップロードしてください。", "error"); return; }
+
+    // アスペクト比チェック
+    const aSrc = state.src.width / state.src.height;
+    const aBbox = state.bbox.width / state.bbox.height;
+    if (Math.abs(aSrc - aBbox) / aSrc > ASPECT_TOL) {
+      showMessage(
+        "元画像とBBox画像のアスペクト比が大きく異なります（元 " + aSrc.toFixed(3) +
+        " / BBox " + aBbox.toFixed(3) + "）。同じ構図の画像を指定してください。",
+        "error"
+      );
+      return;
+    }
+
+    isProcessing = true;
+    const btn = $("generateBtn");
+    const resetBtn = $("resetBtn");
+    btn.disabled = true; resetBtn.disabled = true;
+    btn.textContent = "処理中…";
+    showMessage("AI判定画像を生成しています…", "info");
+    await sleep(30); // UI再描画を許可（フリーズ誤認防止）
+
+    try {
+      const opts = readSettings();
+      const W = state.src.width, H = state.src.height;
+
+      // 1) 元画像・BBox画像を「元画像サイズ」へ揃えて描画し画素取得（マスクは元画像座標系）。
+      //    差分判定のため両者を同一サイズ・同一座標系にしてから比較する。
+      const srcCanvas = document.createElement("canvas");
+      srcCanvas.width = W; srcCanvas.height = H;
+      const sctx = srcCanvas.getContext("2d", { willReadFrequently: true });
+      sctx.drawImage(state.src.img, 0, 0, W, H);
+      const srcData = sctx.getImageData(0, 0, W, H);
+
+      const bboxCanvas = document.createElement("canvas");
+      bboxCanvas.width = W; bboxCanvas.height = H;
+      const bctx = bboxCanvas.getContext("2d", { willReadFrequently: true });
+      bctx.drawImage(state.bbox.img, 0, 0, W, H);
+      const bboxData = bctx.getImageData(0, 0, W, H);
+
+      // 2) 「新規赤色」マスク：BBoxで赤、かつ 元画像との色差がしきい値以上の画素のみ採用。
+      //    （拡大縮小・X/Y補正の前＝マスク生成段階で差分判定する）
+      const built = imgproc.buildNewRedMask(bboxData, srcData, opts.maskOpts);
+
+      if (built.redCount === 0) {
+        showMessage(
+          (opts.useDiff
+            ? "BBox画像で新たに追加された赤色（注釈枠）が検出できませんでした。元画像にもともと写っている赤色は自動的に除外されます。詳細設定で「差分しきい値」を下げる、「赤色感度」を上げる、または「元画像との差分で自然な赤色を除外」をオフにしてお試しください。"
+            : "BBox画像から赤色（注釈枠）が検出できませんでした。詳細設定の「赤色感度」を上げる、または「最小彩度 / 最小明度」を下げてお試しください。"),
+          "error"
+        );
+        return;
+      }
+
+      // 3) 後処理：ノイズ除去 -> 膨張 -> 変換（画像中心基準の拡大縮小→X/Y補正）
+      let mask = built.mask;
+      if (opts.denoise > 0) mask = imgproc.denoise(mask, W, H, opts.denoise);
+      if (opts.dilate > 0) mask = imgproc.dilate(mask, W, H, opts.dilate);
+      mask = imgproc.transformMask(mask, W, H, { dx: opts.dx, dy: opts.dy, scale: opts.scale });
+
+      // 3-b) 後処理後の最終マスク画素を再カウント。0なら生成成功にしない。
+      const finalMaskCount = imgproc.countMask(mask);
+      if (finalMaskCount === 0) {
+        showMessage(
+          "後処理（ノイズ除去・マスク調整）の結果、赤色領域が残りませんでした。" +
+          "「ノイズ除去」を下げる、または「マスク拡大率 / 位置補正」を見直してください。",
+          "error"
+        );
+        return;
+      }
+
+      // 4) 元画像へ合成（元画像自体は変更しない）
+      const outData = imgproc.compositeOverlay(srcData, mask, {
+        color: imgproc.RED, opacity: opts.opacity
+      });
+
+      // 4-b) 実際に変更された画素数を検証。0なら（不透明度0等で）元画像と同一なのでエラー。
+      const changedCount = imgproc.countDiff(srcData, outData);
+      if (changedCount === 0) {
+        showMessage(
+          "出力画像が元画像と同一になりました（変更画素0）。" +
+          "「不透明度」を上げるか、設定を見直してください。",
+          "error"
+        );
+        return;
+      }
+
+      // 5) 結果Canvas（出力用：UI・テキスト・余白を一切含めない）
+      const resultCanvas = $("resultCanvas");
+      resultCanvas.width = W; resultCanvas.height = H;
+      resultCanvas.getContext("2d").putImageData(outData, 0, 0);
+
+      // 6) 赤色マスクCanvas（白=赤領域 / 黒=その他）
+      const maskCanvas = document.createElement("canvas");
+      maskCanvas.width = W; maskCanvas.height = H;
+      const maskData = new ImageData(W, H);
+      for (let i = 0; i < W * H; i++) {
+        const v = mask[i] === 255 ? 255 : 0;
+        const j = i * 4;
+        maskData.data[j] = v; maskData.data[j + 1] = v; maskData.data[j + 2] = v; maskData.data[j + 3] = 255;
+      }
+      maskCanvas.getContext("2d").putImageData(maskData, 0, 0);
+
+      // 結果プレビュー（元・BBoxは既存objectURLを再利用）
+      $("res-src").src = state.src.url;
+      $("res-bbox").src = state.bbox.url;
+      $("resultsSection").classList.add("show");
+
+      // 処理情報
+      const ratio = finalMaskCount / (W * H);
+      state.result = {
+        canvas: resultCanvas,
+        maskCanvas: maskCanvas,
+        info: buildInfo(opts, {
+          redCount: built.redCount,
+          finalMaskCount: finalMaskCount,
+          changedCount: changedCount,
+          ratio: ratio
+        })
+      };
+
+      showMessage(
+        "AI判定画像を生成しました（赤色領域 " + finalMaskCount.toLocaleString() +
+        "px / " + (ratio * 100).toFixed(2) + "% / 変更画素 " + changedCount.toLocaleString() + "px）。",
+        "success"
+      );
+    } catch (e) {
+      console.error(e);
+      showMessage("生成中にエラーが発生しました：" + (e && e.message ? e.message : e), "error");
+    } finally {
+      isProcessing = false;
+      btn.disabled = false; resetBtn.disabled = false;
+      btn.textContent = "AI判定画像を生成";
+    }
+  }
+
+  function buildInfo(opts, counts) {
+    return {
+      app: "AI Judgment Image",
+      generatedAt: new Date().toISOString(),
+      source: {
+        fileName: state.src.fileName,
+        width: state.src.width, height: state.src.height,
+        fileSizeBytes: state.src.fileSize
+      },
+      bbox: {
+        fileName: state.bbox.fileName,
+        width: state.bbox.width, height: state.bbox.height,
+        fileSizeBytes: state.bbox.fileSize
+      },
+      output: {
+        format: opts.format,
+        jpegQuality: opts.format === "jpeg" ? opts.jpegQuality : null,
+        width: state.src.width, height: state.src.height
+      },
+      settings: {
+        sensitivity: opts.sensitivity,
+        hueToleranceDeg: Number(opts.maskOpts.hueTol.toFixed(2)),
+        minSaturation: opts.minSat,
+        minValue: opts.minVal,
+        redGreenDiff: opts.maskOpts.redGreenDiff,
+        redBlueDiff: opts.maskOpts.redBlueDiff,
+        minRed: opts.maskOpts.minRed,
+        useOriginalDiff: opts.useDiff,
+        diffThreshold: opts.diffThreshold,
+        denoise: opts.denoise,
+        dilate: opts.dilate,
+        opacity: opts.opacity,
+        offsetX: opts.dx,
+        offsetY: opts.dy,
+        maskScale: opts.scale,
+        scaleBasis: "image-center"
+      },
+      redPixelCountRaw: counts.redCount,
+      maskPixelCount: counts.finalMaskCount,
+      changedPixelCount: counts.changedCount,
+      redPixelRatio: Number(counts.ratio.toFixed(6))
+    };
+  }
+
+  /* ---------- ダウンロード ---------- */
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+
+  function baseName() {
+    return "ai-judgment_" + timestamp();
+  }
+
+  function downloadResult() {
+    if (!state.result) { showMessage("先にAI判定画像を生成してください。", "error"); return; }
+    const opts = readSettings();
+    const isJpeg = opts.format === "jpeg";
+    const type = isJpeg ? "image/jpeg" : "image/png";
+    const ext = isJpeg ? "jpg" : "png";
+    const q = isJpeg ? opts.jpegQuality : undefined;
+    state.result.canvas.toBlob(function (blob) {
+      if (!blob) { showMessage("画像の出力に失敗しました。", "error"); return; }
+      downloadBlob(blob, baseName() + "." + ext);
+    }, type, q);
+  }
+
+  function downloadMask() {
+    if (!state.result) { showMessage("先にAI判定画像を生成してください。", "error"); return; }
+    state.result.maskCanvas.toBlob(function (blob) {
+      if (!blob) { showMessage("マスクの出力に失敗しました。", "error"); return; }
+      downloadBlob(blob, baseName() + "_mask.png");
+    }, "image/png");
+  }
+
+  function downloadJson() {
+    if (!state.result) { showMessage("先にAI判定画像を生成してください。", "error"); return; }
+    const blob = new Blob([JSON.stringify(state.result.info, null, 2)], { type: "application/json" });
+    downloadBlob(blob, baseName() + "_info.json");
+  }
+
+  /* ---------- リセット ---------- */
+  // 「入力をリセット」は、入力画像・結果に加え、詳細設定・出力形式・JPEG品質も
+  // すべて初期値へ戻す（全初期化）。誤操作で前回設定が次の画像へ引き継がれるのを防ぐ。
+  const CONTROL_DEFAULTS = {
+    diffThreshold: "60",
+    sensitivity: "50", minSat: "35", minVal: "25",
+    denoise: "0", dilate: "1", opacity: "60",
+    offsetX: "0", offsetY: "0", scale: "1", jpegQuality: "0.92"
+  };
+  let uploaders = {};
+  function resetAll() {
+    if (isProcessing) return;
+    uploaders.src.clearSlot();
+    uploaders.bbox.clearSlot();
+    state.result = null;
+    $("resultsSection").classList.remove("show");
+    $("res-src").removeAttribute("src");
+    $("res-bbox").removeAttribute("src");
+
+    // 詳細設定・JPEG品質を初期値へ戻し、表示ラベルも更新（input イベントで既存ハンドラを再利用）
+    Object.keys(CONTROL_DEFAULTS).forEach(function (id) {
+      const el = $(id);
+      if (el) { el.value = CONTROL_DEFAULTS[id]; el.dispatchEvent(new Event("input")); }
+    });
+    // 元画像差分は既定で有効、差分しきい値は 60 へ
+    $("useDiff").checked = true;
+    $("useDiff").dispatchEvent(new Event("change"));
+    // 出力形式を PNG へ戻し、セグメント表示・JPEG品質欄の表示を更新（change ハンドラを再利用）
+    const pngRadio = document.querySelector('input[name="format"][value="png"]');
+    if (pngRadio) { pngRadio.checked = true; }
+    $("formatSeg").dispatchEvent(new Event("change"));
+
+    clearMessage();
+  }
+
+  /* ---------- 設定UIの動的表示 ---------- */
+  function bindRange(id, fmt) {
+    const input = $(id);
+    const out = $(id + "Val");
+    function update() { out.textContent = fmt(input.value); }
+    input.addEventListener("input", update);
+    update();
+  }
+
+  function setupControls() {
+    bindRange("diffThreshold", function (v) { return v; });
+    bindRange("jpegQuality", function (v) { return parseFloat(v).toFixed(2); });
+    bindRange("sensitivity", function (v) { return v; });
+    bindRange("minSat", function (v) { return v + "%"; });
+    bindRange("minVal", function (v) { return v + "%"; });
+    bindRange("denoise", function (v) { return v; });
+    bindRange("dilate", function (v) { return v; });
+    bindRange("opacity", function (v) { return v + "%"; });
+    bindRange("offsetX", function (v) { return v + "px"; });
+    bindRange("offsetY", function (v) { return v + "px"; });
+    bindRange("scale", function (v) { return parseFloat(v).toFixed(2) + "x"; });
+
+    // 元画像差分のON/OFFで「差分しきい値」スライダーの有効/無効を切替
+    const useDiff = $("useDiff");
+    function syncDiffEnabled() {
+      const dt = $("diffThreshold");
+      dt.disabled = !useDiff.checked;
+      dt.closest(".field").style.opacity = useDiff.checked ? "" : "0.5";
+    }
+    useDiff.addEventListener("change", syncDiffEnabled);
+    syncDiffEnabled();
+
+    // 出力形式セグメント
+    const seg = $("formatSeg");
+    seg.addEventListener("change", function () {
+      const labels = seg.querySelectorAll("label");
+      labels.forEach(function (l) {
+        const r = l.querySelector("input");
+        l.classList.toggle("active", r.checked);
+      });
+      const isJpeg = document.querySelector('input[name="format"]:checked').value === "jpeg";
+      $("qualityField").style.display = isJpeg ? "" : "none";
+    });
+  }
+
+  /* ---------- 初期化 ---------- */
+  function init() {
+    uploaders.src = setupUploader("src");
+    uploaders.bbox = setupUploader("bbox");
+    setupControls();
+    $("generateBtn").addEventListener("click", generate);
+    $("resetBtn").addEventListener("click", resetAll);
+    $("dlResult").addEventListener("click", downloadResult);
+
+    // 公開版の成果物は「AI判定画像」のみ。赤色マスク／処理情報JSONのダウンロードは
+    // 開発確認モード（?dev=1）でのみ表示・有効化する。
+    if (DEV_MODE) {
+      $("dlMask").hidden = false;
+      $("dlJson").hidden = false;
+      $("dlMask").addEventListener("click", downloadMask);
+      $("dlJson").addEventListener("click", downloadJson);
+    }
+
+    if (/[?&]selftest=1\b/.test(location.search)) runSelfTests();
+  }
+
+  /* =========================================================================
+   * 開発用セルフテスト（?selftest=1 でコンソール出力。本番動作に影響なし）
+   * ========================================================================= */
+  function runSelfTests() {
+    const r = imgproc.selfTest(typeof ImageData !== "undefined" ? ImageData : null);
+    r.failures.forEach(function (m) { console.error("FAIL:", m); });
+    console.log("%cSelfTest: " + r.pass + " passed, " + r.fail + " failed",
+      "color:" + (r.fail === 0 ? "#22c55e" : "#f85149") + ";font-weight:bold;");
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
+</script>
+</body>
+</html>
